@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="th" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เกมตีตัวตุ่น แม่ ก กา 🔨🐹 (AR Hand Tracking)</title>
+    
+    <!-- Google Fonts: Kanit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        kanit: ['Kanit', 'sans-serif'],
+                    },
+                    animation: {
+                        'bounce-slow': 'bounce 2s infinite',
+                        'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- MediaPipe Hands & Camera Utils through jsDelivr -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <!-- Custom CSS styling for interactions -->
+    <style>
+        /* Modern shake animation on incorrect actions */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+        .animate-shake {
+            animation: shake 0.2s ease-in-out infinite;
+        }
+
+        /* Float up animation for feedback particles (+10, -5) */
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-80px) scale(1.2); opacity: 0; }
+        }
+        .animate-float-up {
+            animation: floatUp 0.8s ease-out forwards;
+        }
+
+        /* Interactive visual guide pointer */
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.1); opacity: 1; box-shadow: 0 0 25px rgba(234, 179, 8, 0.6); }
+        }
+        .pulse-glow {
+            animation: pulseGlow 1.5s infinite;
+        }
+
+        /* 3D Grass Grid background */
+        .grass-bg {
+            background-image: radial-gradient(circle at 50% 50%, #059669 0%, #064e3b 100%);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-green-50 to-emerald-100 font-kanit min-h-screen text-slate-800 flex flex-col justify-between overflow-x-hidden select-none">
+
+    <!-- Navigation / Top Banner -->
+    <header class="bg-gradient-to-r from-emerald-600 to-green-500 shadow-md text-white py-3 px-4 flex justify-between items-center z-30">
+        <div class="flex items-center space-x-3">
+            <span class="text-3xl">🔨</span>
+            <div>
+                <h1 class="text-xl md:text-2xl font-extrabold tracking-wide drop-shadow-md">ตีตัวตุ่น แม่ ก กา</h1>
+                <p class="text-xs text-green-100 font-light">เกมการศึกษาจับการเคลื่อนไหว AR ด้วยกล้อง</p>
+            </div>
+        </div>
+        <div class="flex items-center space-x-2">
+            <!-- Mode Indicator Badge -->
+            <span id="control-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-400 text-amber-950 flex items-center gap-1 shadow-sm transition-all duration-300">
+                <span class="w-2 h-2 rounded-full bg-amber-800 animate-pulse"></span>
+                กำลังโหลดระบบ...
+            </span>
+        </div>
+    </header>
+
+    <!-- Main Workspace Frame -->
+    <main class="flex-grow flex flex-col items-center justify-center p-4">
+        
+        <!-- Game Play Area Wrapper -->
+        <div class="w-full max-w-4xl bg-white rounded-3xl overflow-hidden shadow-2xl relative border-4 border-emerald-600 aspect-[4/3] flex flex-col">
+            
+            <!-- Welcome / Configuration Screen overlay -->
+            <div id="welcome-screen" class="absolute inset-0 bg-gradient-to-b from-emerald-900 to-green-950 z-40 flex flex-col items-center justify-center p-6 text-center text-white overflow-y-auto">
+                <div class="max-w-2xl">
+                    <span class="text-6xl md:text-7xl mb-4 inline-block animate-bounce-slow">🐹</span>
+                    <h2 class="text-3xl md:text-5xl font-extrabold mb-2 text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-emerald-400 drop-shadow-md">
+                        ตีตัวตุ่น แม่ ก กา!
+                    </h2>
+                    <p class="text-md md:text-lg mb-6 text-emerald-100">
+                        ฝึกทักษะภาษาไทยเรื่อง "มาตราตัวสะกด" เรียนรู้วิธีสังเกตคำที่ไม่มีตัวสะกด ผ่านประสบการณ์ AR สุดล้ำ
+                    </p>
+
+                    <!-- Learning Rule Box -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-left mb-6 max-w-xl mx-auto">
+                        <div class="bg-emerald-800/80 p-4 rounded-2xl border border-emerald-600">
+                            <h3 class="text-yellow-300 font-bold text-lg mb-1 flex items-center gap-1">
+                                <span>✅ ตีเลย! แม่ ก กา</span>
+                            </h3>
+                            <p class="text-xs text-slate-100 leading-relaxed mb-2">คำที่ <strong class="text-yellow-300">ไม่มีตัวสะกด</strong> ผสมสระได้ทุกประเภท</p>
+                            <div class="flex flex-wrap gap-1.5">
+                                <span class="bg-green-600/50 text-xs px-2 py-0.5 rounded-full">ปลา</span>
+                                <span class="bg-green-600/50 text-xs px-2 py-0.5 rounded-full">หมา</span>
+                                <span class="bg-green-600/50 text-xs px-2 py-0.5 rounded-full">ปู</span>
+                                <span class="bg-green-600/50 text-xs px-2 py-0.5 rounded-full">เสือ</span>
+                                <span class="bg-green-600/50 text-xs px-2 py-0.5 rounded-full">เรือ</span>
+                                <span class="bg-green-600/50 text-xs px-2 py-0.5 rounded-full">เกาะ</span>
+                            </div>
+                        </div>
+                        <div class="bg-rose-950/80 p-4 rounded-2xl border border-rose-800">
+                            <h3 class="text-rose-400 font-bold text-lg mb-1 flex items-center gap-1">
+                                <span>❌ ห้ามตี! มีสะกด</span>
+                            </h3>
+                            <p class="text-xs text-slate-100 leading-relaxed mb-2">คำที่ <strong class="text-rose-400">มีตัวสะกดพยัญชนะลงท้าย</strong></p>
+                            <div class="flex flex-wrap gap-1.5">
+                                <span class="bg-rose-900/50 text-xs px-2 py-0.5 rounded-full">นก</span>
+                                <span class="bg-rose-900/50 text-xs px-2 py-0.5 rounded-full">คน</span>
+                                <span class="bg-rose-900/50 text-xs px-2 py-0.5 rounded-full">กิน</span>
+                                <span class="bg-rose-900/50 text-xs px-2 py-0.5 rounded-full">แมว</span>
+                                <span class="bg-rose-900/50 text-xs px-2 py-0.5 rounded-full">ช้าง</span>
+                                <span class="bg-rose-900/50 text-xs px-2 py-0.5 rounded-full">เป็ด</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Webcam Loading Notification & Manual Controls Toggle -->
+                    <div class="bg-black/40 backdrop-blur-sm p-4 rounded-2xl mb-6 max-w-md mx-auto text-sm border border-emerald-700/50">
+                        <div id="camera-loading-status" class="flex flex-col items-center justify-center space-y-2">
+                            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-400"></div>
+                            <span class="text-slate-200">กำลังเปิดใช้งานกล้อง และดาวน์โหลดปัญญาประดิษฐ์...</span>
+                        </div>
+                        <div id="camera-ready-status" class="hidden flex items-center justify-center space-x-2 text-green-400 font-bold">
+                            <span>✅ กล้องและระบบ AR พร้อมทำงานแล้ว!</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                        <button id="btn-start-ar" class="bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold px-8 py-3.5 rounded-full text-lg shadow-lg hover:shadow-yellow-300/20 transform transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed pulse-glow flex items-center gap-2 justify-center" disabled>
+                            <span>🎮 เริ่มเล่นเกมด้วยกล้อง (AR)</span>
+                        </button>
+                        <button id="btn-start-mouse" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3.5 rounded-full text-md shadow-lg transform transition active:scale-95 flex items-center gap-2 justify-center">
+                            <span>🖱️ เล่นด้วยเมาส์ / จอสัมผัส</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dashboard HUD (Heads-Up Display) -->
+            <div class="absolute top-0 inset-x-0 bg-black/60 backdrop-blur-md z-30 px-6 py-2.5 flex justify-between items-center text-white border-b border-white/10">
+                <!-- Score Indicator -->
+                <div class="flex items-center space-x-2 bg-emerald-900/60 px-4 py-1.5 rounded-full border border-emerald-500/30">
+                    <span class="text-xl">✨</span>
+                    <div>
+                        <div class="text-[10px] text-slate-300 leading-none font-bold">คะแนน</div>
+                        <div id="hud-score" class="text-xl font-extrabold text-yellow-300 leading-none">0</div>
+                    </div>
+                </div>
+
+                <!-- Timer Indicator with Progress Bar -->
+                <div class="flex flex-col items-center flex-grow mx-8 max-w-xs">
+                    <div class="flex items-center gap-1.5 mb-1 text-sm font-semibold">
+                        <span>⏱️ เวลาที่เหลือ:</span>
+                        <span id="hud-timer-text" class="text-yellow-300 font-bold">60</span>
+                        <span>วินาที</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden border border-slate-700">
+                        <div id="hud-timer-bar" class="bg-gradient-to-r from-yellow-400 to-green-500 h-full w-full transition-all duration-100"></div>
+                    </div>
+                </div>
+
+                <!-- Hearts/Lives Indicator -->
+                <div class="flex items-center space-x-2 bg-rose-950/60 px-4 py-1.5 rounded-full border border-rose-800/30">
+                    <span class="text-xl">❤️</span>
+                    <div class="flex items-center space-x-1" id="hud-lives">
+                        <span class="text-rose-500 text-lg">❤️</span>
+                        <span class="text-rose-500 text-lg">❤️</span>
+                        <span class="text-rose-500 text-lg">❤️</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Playing Workspace with Video and Web Canvas Layer -->
+            <div id="game-playground" class="flex-grow w-full relative overflow-hidden grass-bg">
+                
+                <!-- Webcam Real-time Feed (Mirrored) -->
+                <video id="webcam" class="absolute inset-0 w-full h-full object-cover scale-x-[-1] opacity-40 z-0 pointer-events-none rounded-2xl hidden" playsinline muted></video>
+                
+                <!-- Hand Skeleton and Coordinate Canvas Layer -->
+                <canvas id="hand-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-10 scale-x-[-1]"></canvas>
+
+                <!-- Floating Feedback Effect (Particles/Hit markers overlay) -->
+                <div id="effect-overlay" class="absolute inset-0 pointer-events-none z-30"></div>
+
+                <!-- Custom Visual Virtual Hammer Cursors -->
+                <div id="hammer-left" class="absolute w-24 h-24 pointer-events-none z-30 transform -translate-x-1/2 -translate-y-1/2 opacity-0 select-none transition-transform duration-75 origin-bottom-right">
+                    <svg class="w-full h-full drop-shadow-[0_4px_12px_rgba(59,130,246,0.5)]" viewBox="0 0 100 100">
+                        <!-- Hammer shaft (Blue hand color theme) -->
+                        <path d="M40,65 L10,95 A5,5 0 0,0 17,102 L47,72 Z" fill="#3B82F6" stroke="#2563EB" stroke-width="2"/>
+                        <!-- Heavy Hammer head -->
+                        <rect x="25" y="20" width="55" height="40" rx="6" fill="#1E40AF" stroke="#1D4ED8" stroke-width="2"/>
+                        <rect x="20" y="25" width="5" height="30" rx="2" fill="#60A5FA"/>
+                        <rect x="80" y="25" width="5" height="30" rx="2" fill="#60A5FA"/>
+                        <rect x="40" y="25" width="25" height="15" fill="#3B82F6"/>
+                        <!-- Target crosshair marker inside cursor -->
+                        <circle cx="52.5" cy="40" r="4" fill="#FBBF24" class="animate-pulse" />
+                    </svg>
+                </div>
+
+                <div id="hammer-right" class="absolute w-24 h-24 pointer-events-none z-30 transform -translate-x-1/2 -translate-y-1/2 opacity-0 select-none transition-transform duration-75 origin-bottom-right">
+                    <svg class="w-full h-full drop-shadow-[0_4px_12px_rgba(239,68,68,0.5)]" viewBox="0 0 100 100">
+                        <!-- Hammer shaft (Orange/Red hand color theme) -->
+                        <path d="M40,65 L10,95 A5,5 0 0,0 17,102 L47,72 Z" fill="#EF4444" stroke="#DC2626" stroke-width="2"/>
+                        <!-- Heavy Hammer head -->
+                        <rect x="25" y="20" width="55" height="40" rx="6" fill="#991B1B" stroke="#B91C1C" stroke-width="2"/>
+                        <rect x="20" y="25" width="5" height="30" rx="2" fill="#F87171"/>
+                        <rect x="80" y="25" width="5" height="30" rx="2" fill="#F87171"/>
+                        <rect x="40" y="25" width="25" height="15" fill="#EF4444"/>
+                        <!-- Target crosshair marker inside cursor -->
+                        <circle cx="52.5" cy="40" r="4" fill="#FBBF24" class="animate-pulse" />
+                    </svg>
+                </div>
+
+                <!-- 3x3 Holes Interactive Grid -->
+                <div class="absolute inset-x-0 bottom-0 top-14 z-20 grid grid-cols-3 grid-rows-3 gap-x-6 gap-y-4 p-6 justify-items-center items-center">
+                    
+                    <!-- 9 Individual Holes -->
+                    <!-- Hole 0 -->
+                    <div class="relative w-full h-full flex flex-col items-center justify-end group">
+                        <div class="absolute bottom-2 w-28 h-6 bg-amber-950 rounded-full border border-amber-900 z-0 shadow-inner"></div>
+                        <div id="mole-0" class="absolute bottom-3 transition-all duration-300 transform translate-y-36 z-10 flex flex-col items-center cursor-pointer select-none">
+                            <div class="bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none">คำศัพท์</div>
+                            <div id="mole-graphic-0"></div>
+                        </div>
+                        <div class="absolute bottom-0 w-28 h-6 bg-emerald-800/95 rounded-full border-t border-emerald-600/50 z-20"></div>
+                    </div>
+
+                    <!-- Hole 1 -->
+                    <div class="relative w-full h-full flex flex-col items-center justify-end group">
+                        <div class="absolute bottom-2 w-28 h-6 bg-amber-950 rounded-full border border-amber-900 z-0 shadow-inner"></div>
+                        <div id="mole-1" class="absolute bottom-3 transition-all duration-300 transform translate-y-36 z-10 flex flex-col items-center cursor-pointer select-none">
+                            <div class="bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none">คำศัพท์</div>
+                            <div id="mole-graphic-1"></div>
+                        </div>
+                        <div class="absolute bottom-0 w-28 h-6 bg-emerald-800/95 rounded-full border-t border-emerald-600/50 z-20"></div>
+                    </div>
+
+                    <!-- Hole 2 -->
+                    <div class="relative w-full h-full flex flex-col items-center justify-end group">
+                        <div class="absolute bottom-2 w-28 h-6 bg-amber-950 rounded-full border border-amber-900 z-0 shadow-inner"></div>
+                        <div id="mole-2" class="absolute bottom-3 transition-all duration-300 transform translate-y-36 z-10 flex flex-col items-center cursor-pointer select-none">
+                            <div class="bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none">คำศัพท์</div>
+                            <div id="mole-graphic-2"></div>
+                        </div>
+                        <div class="absolute bottom-0 w-28 h-6 bg-emerald-800/95 rounded-full border-t border-emerald-600/50 z-20"></div>
+                    </div>
+
+                    <!-- Hole 3 -->
+                    <div class="relative w-full h-full flex flex-col items-center justify-end group">
+                        <div class="absolute bottom-2 w-28 h-6 bg-amber-950 rounded-full border border-amber-900 z-0 shadow-inner"></div>
+                        <div id="mole-3" class="absolute bottom-3 transition-all duration-300 transform translate-y-36 z-10 flex flex-col items-center cursor-pointer select-none">
+                            <div class="bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none">คำศัพท์</div>
+                            <div id="mole-graphic-3"></div>
+                        </div>
+                        <div class="absolute bottom-0 w-28 h-6 bg-emerald-800/95 rounded-full border-t border-emerald-600/50 z-20"></div>
+                    </div>
+
+                    <!-- Hole 4 -->
+                    <div class="relative w-full h-full flex flex-col items-center justify-end group">
+                        <div class="absolute bottom-2 w-28 h-6 bg-amber-950 rounded-full border border-amber-900 z-0 shadow-inner"></div>
+                        <div id="mole-4" class="absolute bottom-3 transition-all duration-300 transform translate-y-36 z-10 flex flex-col items-center cursor-pointer select-none">
+                            <div class="bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none">คำศัพท์</div>
+                            <div id="mole-graphic-4"></div>
+                        </div>
+                        <div class="absolute bottom-0 w-28 h-6 bg-emerald-800/95 rounded-full border-t border-emerald-600/50 z-20"></div>
+                    </div>
+
+                    <!-- Hole 5 -->
+                    <div class="relative w-full h-full flex flex-col items-center justify-end group">
+                        <div class="absolute bottom-2 w-28 h-6 bg-amber-950 rounded-full border border-amber-900 z-0 shadow-inner"></div>
+                        <div id="mole-5" class="absolute bottom-3 transition-all duration-300 transform translate-y-36 z-10 flex flex-col items-center cursor-pointer select-none">
+                            <div class="bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none">คำศัพท์</div>
+                            <div id="mole-graphic-5"></div>
+                        </div>
+                        <div class="absolute bottom-0 w-28 h-6 bg-emerald-800/95 rounded-full border-t border-emerald-600/50 z-20"></div>
+                    </div>
+
+                    <!-- Hole 6 -->
+                    <div class="relative w-full h-full flex flex-col items-center justify-end group">
+                        <div class="absolute bottom-2 w-28 h-6 bg-amber-950 rounded-full border border-amber-900 z-0 shadow-inner"></div>
+                        <div id="mole-6" class="absolute bottom-3 transition-all duration-300 transform translate-y-36 z-10 flex flex-col items-center cursor-pointer select-none">
+                            <div class="bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none">คำศัพท์</div>
+                            <div id="mole-graphic-6"></div>
+                        </div>
+                        <div class="absolute bottom-0 w-28 h-6 bg-emerald-800/95 rounded-full border-t border-emerald-600/50 z-20"></div>
+                    </div>
+
+                    <!-- Hole 7 -->
+                    <div class="relative w-full h-full flex flex-col items-center justify-end group">
+                        <div class="absolute bottom-2 w-28 h-6 bg-amber-950 rounded-full border border-amber-900 z-0 shadow-inner"></div>
+                        <div id="mole-7" class="absolute bottom-3 transition-all duration-300 transform translate-y-36 z-10 flex flex-col items-center cursor-pointer select-none">
+                            <div class="bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none">คำศัพท์</div>
+                            <div id="mole-graphic-7"></div>
+                        </div>
+                        <div class="absolute bottom-0 w-28 h-6 bg-emerald-800/95 rounded-full border-t border-emerald-600/50 z-20"></div>
+                    </div>
+
+                    <!-- Hole 8 -->
+                    <div class="relative w-full h-full flex flex-col items-center justify-end group">
+                        <div class="absolute bottom-2 w-28 h-6 bg-amber-950 rounded-full border border-amber-900 z-0 shadow-inner"></div>
+                        <div id="mole-8" class="absolute bottom-3 transition-all duration-300 transform translate-y-36 z-10 flex flex-col items-center cursor-pointer select-none">
+                            <div class="bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none">คำศัพท์</div>
+                            <div id="mole-graphic-8"></div>
+                        </div>
+                        <div class="absolute bottom-0 w-28 h-6 bg-emerald-800/95 rounded-full border-t border-emerald-600/50 z-20"></div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Game Over / Results Evaluation Screen overlay -->
+            <div id="results-screen" class="absolute inset-0 bg-slate-950/95 z-40 flex flex-col items-center justify-center p-6 text-center text-white hidden overflow-y-auto">
+                <div class="max-w-xl w-full">
+                    <span id="results-icon" class="text-6xl mb-3 inline-block">🏆</span>
+                    <h2 id="results-title" class="text-3xl font-extrabold mb-1 text-yellow-300">ยินดีด้วย! คุณเป็นสุดยอดนักเรียน</h2>
+                    <p id="results-subtitle" class="text-slate-300 mb-6">ทบทวนทักษะความเร็วและการสะกดวิชาภาษาไทย</p>
+
+                    <!-- Score board summary details -->
+                    <div class="grid grid-cols-2 gap-4 max-w-sm mx-auto mb-6">
+                        <div class="bg-slate-900 p-3 rounded-2xl border border-slate-800">
+                            <span class="text-xs text-slate-400 block font-bold">คะแนนรวม</span>
+                            <span id="results-score" class="text-3xl font-black text-emerald-400">0</span>
+                        </div>
+                        <div class="bg-slate-900 p-3 rounded-2xl border border-slate-800">
+                            <span class="text-xs text-slate-400 block font-bold">คะแนนสูงสุด</span>
+                            <span id="results-highscore" class="text-3xl font-black text-amber-400">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Vocabulary Review Box for kids and educators -->
+                    <div class="bg-slate-900 p-4 rounded-2xl text-left border border-slate-800 max-h-48 overflow-y-auto mb-6">
+                        <h4 class="text-sm font-bold text-slate-300 mb-2 border-b border-slate-800 pb-1 flex justify-between">
+                            <span>📝 รายการประเมินคำศัพท์:</span>
+                            <span class="text-xs text-slate-400">คลิกที่คำเพื่อฟังการอ่านออกเสียง</span>
+                        </h4>
+                        <div class="space-y-3">
+                            <div>
+                                <span class="text-xs text-emerald-400 font-bold block mb-1">✅ ตีถูกกฎ (คำแม่ ก กา ที่ผู้เล่นตีสำเร็จ):</span>
+                                <div id="vocab-correct-list" class="flex flex-wrap gap-1.5 text-xs text-slate-300">
+                                    -
+                                </div>
+                            </div>
+                            <div>
+                                <span class="text-xs text-rose-400 font-bold block mb-1">❌ ตีผิดกฎ (คำที่มีตัวสะกดที่เผลอไปตี หรือแม่ ก กาที่ลืมตี):</span>
+                                <div id="vocab-incorrect-list" class="flex flex-wrap gap-1.5 text-xs text-slate-300">
+                                    -
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="btn-restart" class="bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold px-8 py-3.5 rounded-full text-lg shadow-lg hover:shadow-yellow-300/20 transform transition active:scale-95 flex items-center gap-2 mx-auto justify-center">
+                        <span>🔄 เริ่มเล่นใหม่อีกครั้ง</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Interactive Bottom Tips Footer -->
+    <footer class="bg-slate-900 text-slate-400 py-3 text-center text-xs border-t border-slate-800">
+        <p class="max-w-2xl mx-auto px-4">
+            💡 <strong>เคล็ดลับสำหรับการเล่นด้วย AR:</strong> นั่งในพื้นที่ที่มีแสงสว่างเพียงพอ และให้กล้องสามารถจับภาพมือทั้งสองข้างได้อย่างเต็มที่ ระยะห่างประมาณ 0.5 - 1 เมตร
+        </p>
+    </footer>
+
+    <script>
+        /* SVGs for the interactive mole states */
+        const MOLE_NORMAL_SVG = `
+            <svg class="w-20 h-20 md:w-24 md:h-24 drop-shadow-[0_8px_16px_rgba(0,0,0,0.3)] transition-transform group-hover:scale-105" viewBox="0 0 120 120">
+                <!-- Hard helmet -->
+                <path d="M35 30 C35 12, 85 12, 85 30 Z" fill="#EF4444" />
+                <rect x="52" y="10" width="16" height="5" rx="2" fill="#FBBF24" />
+                <!-- Mole Body & Face -->
+                <circle cx="60" cy="70" r="45" fill="#78350F" />
+                <ellipse cx="60" cy="72" r="30" fill="#FBCFE8" />
+                <!-- Playful Eyes -->
+                <circle cx="48" cy="55" r="7" fill="#FFFFFF" />
+                <circle cx="48" cy="55" r="3" fill="#000000" />
+                <circle cx="72" cy="55" r="7" fill="#FFFFFF" />
+                <circle cx="72" cy="55" r="3" fill="#000000" />
+                <!-- Cute Snout & Nose -->
+                <ellipse cx="60" cy="65" r="8" fill="#F43F5E" />
+                <!-- Cute buck teeth -->
+                <rect x="54" y="75" width="5" height="7" fill="#FFFFFF" rx="1" />
+                <rect x="61" y="75" width="5" height="7" fill="#FFFFFF" rx="1" />
+                <!-- Smiling mouth -->
+                <path d="M50 75 Q60 85 70 75" stroke="#E11D48" stroke-width="2.5" fill="none" />
+            </svg>
+        `;
+
+        const MOLE_HIT_SVG = `
+            <svg class="w-20 h-20 md:w-24 md:h-24 drop-shadow-[0_8px_16px_rgba(0,0,0,0.3)] scale-y-75" viewBox="0 0 120 120">
+                <!-- Squished body -->
+                <circle cx="60" cy="75" r="45" fill="#78350F" />
+                <ellipse cx="60" cy="77" r="30" fill="#FBCFE8" />
+                <!-- Dizzied Star-shape Eyes -->
+                <text x="40" y="58" font-size="16" fill="#000000" font-weight="extrabold">X</text>
+                <text x="68" y="58" font-size="16" fill="#000000" font-weight="extrabold">X</text>
+                <!-- Nose -->
+                <ellipse cx="60" cy="67" r="8" fill="#FDA4AF" />
+                <!-- Dizzied Sweat effect -->
+                <path d="M30 35 Q33 30 35 35" stroke="#3B82F6" stroke-width="3" fill="none" />
+                <path d="M90 35 Q87 30 85 35" stroke="#3B82F6" stroke-width="3" fill="none" />
+            </svg>
+        `;
+
+        const MOLE_ANGRY_SVG = `
+            <svg class="w-20 h-20 md:w-24 md:h-24 drop-shadow-[0_8px_16px_rgba(0,0,0,0.3)]" viewBox="0 0 120 120">
+                <!-- Red-faced frustrated mole -->
+                <circle cx="60" cy="70" r="45" fill="#991B1B" />
+                <ellipse cx="60" cy="72" r="30" fill="#FECDD3" />
+                <!-- Angry slanted eyes -->
+                <circle cx="48" cy="55" r="7" fill="#FFFFFF" />
+                <circle cx="48" cy="55" r="3" fill="#000000" />
+                <path d="M40 45 L54 50" stroke="#000000" stroke-width="3.5" stroke-linecap="round" />
+                <circle cx="72" cy="55" r="7" fill="#FFFFFF" />
+                <circle cx="72" cy="55" r="3" fill="#000000" />
+                <path d="M80 45 L66 50" stroke="#000000" stroke-width="3.5" stroke-linecap="round" />
+                <!-- Grumpy mouth -->
+                <path d="M50 82 Q60 72 70 82" stroke="#4C0519" stroke-width="3" fill="none" />
+                <!-- Nose -->
+                <ellipse cx="60" cy="65" r="8" fill="#9F1239" />
+            </svg>
+        `;
+
+        // Educational Word Libraries
+        const WORDS_MAE_KO_KA = [
+            'ปลา', 'หมา', 'ตา', 'ขา', 'ปู', 'งู', 'หู', 'มือ', 'เสือ', 'เรือ', 
+            'ไก่', 'นา', 'ดี', 'สี', 'ผี', 'ชา', 'เต่า', 'เงาะ', 'เกาะ', 'แพ', 
+            'โต๊ะ', 'เก้าอี้', 'โบว์', 'ใบไม้', 'กระทะ', 'บะหมี่', 'มะเขือ', 'ฝาชี', 
+            'กะทิ', 'มะลิ', 'ตะปู', 'หัวใจ', 'ภูเขา', 'เวลา'
+        ];
+
+        const WORDS_HAS_CONSONANT = [
+            'เดือน', 'นก', 'ปาก', 'กิน', 'ลม', 'ฝน', 'คน', 'บ้าน', 'นอน', 'จาน', 
+            'แมว', 'ช้าง', 'ลิง', 'เป็ด', 'ส้ม', 'มด', 'กล้วย', 'สมุด', 'ดินสอ', 
+            'ปากกา', 'รถ', 'ตึก', 'กล่อง', 'เทียน', 'หมวก', 'ลูกบอล', 'ผึ้ง', 
+            'ปลาวาฬ', 'กระโปรง', 'หนังสือ', 'พัดลม', 'กระจก', 'ช้อน'
+        ];
+
+        // Game variables
+        let score = 0;
+        let highscore = parseInt(localStorage.getItem('whack_m_highscore') || '0');
+        let lives = 3;
+        let timeLeft = 60;
+        let gameTimer = null;
+        let popTimer = null;
+        let gameActive = false;
+        let arMode = false;
+        
+        // Vocabulary evaluation trackers
+        let evaluationCorrect = new Set();
+        let evaluationIncorrect = new Set();
+
+        // 3x3 Grid States
+        let molesState = Array.from({ length: 9 }, (_, i) => ({
+            id: i,
+            active: false,
+            word: '',
+            isMaeKoKa: false,
+            hit: false,
+            type: 'normal', // normal, hit, angry
+            timer: null
+        }));
+
+        // Audio Synthesis Context
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(type) {
+            try {
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
+
+                if (type === 'hit') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.15);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                } else if (type === 'wrong') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.setValueAtTime(110, now + 0.2);
+                    gain.gain.setValueAtTime(0.4, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (type === 'pop') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(550, now + 0.08);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                    osc.start(now);
+                    osc.stop(now + 0.08);
+                } else if (type === 'victory') {
+                    const notes = [261.63, 329.63, 392.00, 523.25]; // C E G C ascending
+                    notes.forEach((freq, idx) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.frequency.setValueAtTime(freq, now + idx * 0.1);
+                        g.gain.setValueAtTime(0.2, now + idx * 0.1);
+                        g.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.1 + 0.2);
+                        o.start(now + idx * 0.1);
+                        o.stop(now + idx * 0.1 + 0.2);
+                    });
+                } else if (type === 'gameover') {
+                    const notes = [392.00, 311.13, 261.63, 196.00]; // G Eb C G descending sad melody
+                    notes.forEach((freq, idx) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.frequency.setValueAtTime(freq, now + idx * 0.15);
+                        g.gain.setValueAtTime(0.25, now + idx * 0.15);
+                        g.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.15 + 0.3);
+                        o.start(now + idx * 0.15);
+                        o.stop(now + idx * 0.15 + 0.3);
+                    });
+                }
+            } catch (e) {
+                console.warn('Audio system failed to initialize: ', e);
+            }
+        }
+
+        // Populating random mole
+        function popMole() {
+            if (!gameActive) return;
+
+            // Pick an available (inactive) hole
+            const inactiveHoles = molesState.filter(h => !h.active);
+            if (inactiveHoles.length === 0) return;
+
+            const randomHole = inactiveHoles[Math.floor(Math.random() * inactiveHoles.length)];
+            const index = randomHole.id;
+
+            // Educative decision logic: 60% probability for Mae Ko Ka, 40% other
+            const isMaeKoKa = Math.random() < 0.6;
+            const word = isMaeKoKa 
+                ? WORDS_MAE_KO_KA[Math.floor(Math.random() * WORDS_MAE_KO_KA.length)]
+                : WORDS_HAS_CONSONANT[Math.floor(Math.random() * WORDS_HAS_CONSONANT.length)];
+
+            // Set state variables
+            molesState[index].active = true;
+            molesState[index].word = word;
+            molesState[index].isMaeKoKa = isMaeKoKa;
+            molesState[index].hit = false;
+            molesState[index].type = 'normal';
+
+            // Graphic update
+            updateMoleVisual(index);
+            playSound('pop');
+
+            // Slide Up CSS translation
+            const moleEl = document.getElementById(`mole-${index}`);
+            moleEl.classList.remove('translate-y-36');
+            moleEl.classList.add('translate-y-0');
+
+            // Self cleanup duration (ranges 1.8s - 3s depending on remaining time to increase difficulty)
+            const popupDuration = Math.max(1600, 2600 - (60 - timeLeft) * 20);
+
+            molesState[index].timer = setTimeout(() => {
+                if (gameActive && molesState[index].active && !molesState[index].hit) {
+                    // Educational penalty: if missed Mae Ko Ka, lose a life (encouraging alertness)
+                    if (molesState[index].isMaeKoKa) {
+                        loseLife();
+                        evaluationIncorrect.add(molesState[index].word);
+                        spawnFloatingFeedback(index, 'หลุดไป!', 'text-amber-400');
+                    }
+                    slideDownMole(index);
+                }
+            }, popupDuration);
+        }
+
+        function slideDownMole(index) {
+            const moleEl = document.getElementById(`mole-${index}`);
+            if (moleEl) {
+                moleEl.classList.remove('translate-y-0');
+                moleEl.classList.add('translate-y-36');
+            }
+            setTimeout(() => {
+                molesState[index].active = false;
+                if (molesState[index].timer) {
+                    clearTimeout(molesState[index].timer);
+                    molesState[index].timer = null;
+                }
+            }, 300);
+        }
+
+        function updateMoleVisual(index) {
+            const parent = document.getElementById(`mole-${index}`);
+            if (!parent) return;
+
+            // Update word text and visual theme
+            const textBoard = parent.querySelector('div');
+            const graphicContainer = document.getElementById(`mole-graphic-${index}`);
+
+            textBoard.textContent = molesState[index].word;
+
+            // Theme decoration
+            if (molesState[index].type === 'normal') {
+                graphicContainer.innerHTML = MOLE_NORMAL_SVG;
+                textBoard.className = "bg-amber-100 border-2 border-amber-800 text-amber-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none";
+            } else if (molesState[index].type === 'hit') {
+                graphicContainer.innerHTML = MOLE_HIT_SVG;
+                textBoard.className = "bg-green-100 border-2 border-green-800 text-green-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none animate-bounce";
+            } else if (molesState[index].type === 'angry') {
+                graphicContainer.innerHTML = MOLE_ANGRY_SVG;
+                textBoard.className = "bg-rose-100 border-2 border-rose-800 text-rose-900 px-3 py-1.5 rounded-xl shadow-lg text-sm md:text-md font-extrabold max-w-[120px] text-center truncate select-none animate-shake";
+            }
+        }
+
+        // Whacking collision logic
+        function whackMole(index, hammerSource = 'mouse') {
+            if (!gameActive || !molesState[index].active || molesState[index].hit) return;
+
+            molesState[index].hit = true;
+            if (molesState[index].timer) {
+                clearTimeout(molesState[index].timer);
+            }
+
+            // Visual hammer swing effect
+            const hId = hammerSource === 'left' ? 'hammer-left' : 'hammer-right';
+            const hammerEl = document.getElementById(hId);
+            if (hammerEl) {
+                hammerEl.classList.add('swing');
+                setTimeout(() => hammerEl.classList.remove('swing'), 150);
+            }
+
+            const hitWord = molesState[index].word;
+
+            if (molesState[index].isMaeKoKa) {
+                // Correct Move!
+                score += 10;
+                evaluationCorrect.add(hitWord);
+                molesState[index].type = 'hit';
+                playSound('hit');
+                spawnFloatingFeedback(index, '👍 ใช่เลย! +10', 'text-yellow-300 font-extrabold text-lg drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]');
+            } else {
+                // Mistake!
+                score = Math.max(0, score - 5);
+                evaluationIncorrect.add(hitWord);
+                molesState[index].type = 'angry';
+                playSound('wrong');
+                loseLife();
+                spawnFloatingFeedback(index, '❌ มีสะกด! -5', 'text-red-400 font-extrabold text-lg drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]');
+                triggerScreenShake();
+            }
+
+            // Update UI scores
+            document.getElementById('hud-score').textContent = score;
+            updateMoleVisual(index);
+
+            // Let it sink back down quickly
+            setTimeout(() => {
+                slideDownMole(index);
+            }, 800);
+        }
+
+        // Visual feedback effects generator
+        function spawnFloatingFeedback(index, text, colorClass) {
+            const overlay = document.getElementById('effect-overlay');
+            const moleEl = document.getElementById(`mole-${index}`);
+            if (!overlay || !moleEl) return;
+
+            // Get absolute coordinate relative to the playground container
+            const containerRect = document.getElementById('game-playground').getBoundingClientRect();
+            const moleRect = moleEl.getBoundingClientRect();
+
+            const x = moleRect.left - containerRect.left + (moleRect.width / 2);
+            const y = moleRect.top - containerRect.top;
+
+            const particle = document.createElement('div');
+            particle.className = `absolute pointer-events-none ${colorClass} animate-float-up font-bold text-center z-40`;
+            particle.style.left = `${x}px`;
+            particle.style.top = `${y}px`;
+            particle.style.transform = 'translate(-50%, -50%)';
+            particle.innerHTML = text;
+
+            overlay.appendChild(particle);
+            setTimeout(() => particle.remove(), 1000);
+        }
+
+        // Shake visual playground frame
+        function triggerScreenShake() {
+            const pg = document.getElementById('game-playground');
+            pg.classList.add('animate-shake');
+            setTimeout(() => pg.classList.remove('animate-shake'), 300);
+        }
+
+        // Handle Lives Reduction
+        function loseLife() {
+            lives--;
+            const livesContainer = document.getElementById('hud-lives');
+            livesContainer.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                if (i < lives) {
+                    livesContainer.innerHTML += '<span class="text-rose-500 text-lg">❤️</span>';
+                } else {
+                    livesContainer.innerHTML += '<span class="text-slate-500 text-lg opacity-50">🖤</span>';
+                }
+            }
+
+            if (lives <= 0) {
+                endGame(false);
+            }
+        }
+
+        // Timer lifecycle loop
+        function startGameLoop() {
+            timeLeft = 60;
+            score = 0;
+            lives = 3;
+            evaluationCorrect.clear();
+            evaluationIncorrect.clear();
+
+            document.getElementById('hud-score').textContent = score;
+            document.getElementById('hud-timer-text').textContent = timeLeft;
+            document.getElementById('hud-timer-bar').style.width = '100%';
+            
+            // Re-render heart display
+            loseLife();
+            lives = 3;
+            loseLife(); // tricky visual resetting method to restore all hearts
+
+            gameActive = true;
+            molesState.forEach((_, i) => slideDownMole(i));
+
+            // Start intervals
+            if (gameTimer) clearInterval(gameTimer);
+            gameTimer = setInterval(() => {
+                timeLeft--;
+                document.getElementById('hud-timer-text').textContent = timeLeft;
+                
+                // Update countdown progress bar
+                const percent = (timeLeft / 60) * 100;
+                const bar = document.getElementById('hud-timer-bar');
+                bar.style.width = `${percent}%`;
+
+                if (timeLeft <= 0) {
+                    endGame(true);
+                }
+            }, 1000);
+
+            if (popTimer) clearInterval(popTimer);
+            // Spawn speed gets aggressively faster
+            function scheduleNextPop() {
+                if (!gameActive) return;
+                popMole();
+                const nextInterval = Math.max(900, 1800 - (60 - timeLeft) * 15);
+                popTimer = setTimeout(scheduleNextPop, nextInterval);
+            }
+            scheduleNextPop();
+        }
+
+        // Game Termination Screen handler
+        function endGame(isTimeUp = true) {
+            gameActive = false;
+            if (gameTimer) clearInterval(gameTimer);
+            if (popTimer) clearTimeout(popTimer);
+
+            // Clean moles
+            molesState.forEach((_, i) => slideDownMole(i));
+
+            // Update highscore
+            if (score > highscore) {
+                highscore = score;
+                localStorage.setItem('whack_m_highscore', highscore);
+            }
+
+            // Results text and graphic summary setup
+            const resIcon = document.getElementById('results-icon');
+            const resTitle = document.getElementById('results-title');
+            const resSubtitle = document.getElementById('results-subtitle');
+
+            if (isTimeUp && score >= 120) {
+                resIcon.textContent = '🏆';
+                resTitle.textContent = 'สุดยอดอัจฉริยะภาษาไทย!';
+                resSubtitle.textContent = 'คุณแยกแยะมาตราตัวสะกด แม่ ก กา ได้แม่นยำรวดเร็วและสมบูรณ์แบบมาก!';
+                playSound('victory');
+            } else if (isTimeUp && score >= 60) {
+                resIcon.textContent = '⭐';
+                resTitle.textContent = 'ผ่านด่านเรียบร้อย!';
+                resSubtitle.textContent = 'ทำคะแนนได้ดีเยี่ยม! ฝึกฝนสะสมความรู้เรื่องตัวสะกดให้คุ้นตาต่อไปนะครับ';
+                playSound('victory');
+            } else if (!isTimeUp) {
+                resIcon.textContent = '😢';
+                resTitle.textContent = 'พลังชีวิตหมดก่อนเวลา!';
+                resSubtitle.textContent = 'พยายามหลีกเลี่ยงคำที่มีตัวสะกด (เช่น นก, ฝน) และตั้งใจกดให้ทันนะครับ!';
+                playSound('gameover');
+            } else {
+                resIcon.textContent = '📚';
+                resTitle.textContent = 'คะแนนยังไม่พ้นเกณฑ์!';
+                resSubtitle.textContent = 'ลองทบทวนคำสะกดแม่ ก กา และพยายามเล่นใหม่อีกครั้ง';
+                playSound('gameover');
+            }
+
+            document.getElementById('results-score').textContent = score;
+            document.getElementById('results-highscore').textContent = highscore;
+
+            // Generate review words lists to render
+            const correctListEl = document.getElementById('vocab-correct-list');
+            const incorrectListEl = document.getElementById('vocab-incorrect-list');
+
+            correctListEl.innerHTML = '';
+            incorrectListEl.innerHTML = '';
+
+            if (evaluationCorrect.size === 0) {
+                correctListEl.innerHTML = '<span class="text-slate-500 italic">ไม่มีรายการ</span>';
+            } else {
+                evaluationCorrect.forEach(word => {
+                    correctListEl.innerHTML += `
+                        <button onclick="readAloud('${word}')" class="bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-600 text-emerald-300 px-2.5 py-1 rounded-full cursor-pointer transition flex items-center gap-1">
+                            <span>🔊</span> <span>${word}</span>
+                        </button>
+                    `;
+                });
+            }
+
+            if (evaluationIncorrect.size === 0) {
+                incorrectListEl.innerHTML = '<span class="text-slate-500 italic">ไม่มีรายการ</span>';
+            } else {
+                evaluationIncorrect.forEach(word => {
+                    const isKoKa = WORDS_MAE_KO_KA.includes(word);
+                    const label = isKoKa ? '(ลืมตี)' : '(มีสะกด)';
+                    incorrectListEl.innerHTML += `
+                        <button onclick="readAloud('${word}')" class="bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 px-2.5 py-1 rounded-full cursor-pointer transition flex items-center gap-1">
+                            <span>🔊</span> <span>${word} <span class="text-[10px] opacity-75">${label}</span></span>
+                        </button>
+                    `;
+                });
+            }
+
+            // Show screen Overlay
+            document.getElementById('results-screen').classList.remove('hidden');
+        }
+
+        // Speech Synthesis for educational audio playback
+        function readAloud(word) {
+            try {
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                    const utterance = new SpeechSynthesisUtterance(word);
+                    utterance.lang = 'th-TH';
+                    utterance.rate = 0.85;
+                    window.speechSynthesis.speak(utterance);
+                }
+            } catch (e) {
+                console.warn("TTS error:", e);
+            }
+        }
+
+        // Camera, Hands and Canvas UI selectors
+        const videoElement = document.getElementById('webcam');
+        const canvasElement = document.getElementById('hand-canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const hammerLeft = document.getElementById('hammer-left');
+        const hammerRight = document.getElementById('hammer-right');
+
+        // Setup Hands MediaPipe
+        let hands = null;
+        let camera = null;
+        let detectionReady = false;
+
+        function initializeMediaPipe() {
+            try {
+                hands = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+                });
+
+                hands.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 0, // Lightweight processing for performance optimization
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                hands.onResults(onHandResults);
+
+                // Initialize camera
+                camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        if (arMode && gameActive) {
+                            await hands.send({ image: videoElement });
+                        }
+                    },
+                    width: 640,
+                    height: 480
+                });
+
+                camera.start()
+                    .then(() => {
+                        detectionReady = true;
+                        document.getElementById('camera-loading-status').classList.add('hidden');
+                        document.getElementById('camera-ready-status').classList.remove('hidden');
+                        
+                        const startArBtn = document.getElementById('btn-start-ar');
+                        startArBtn.disabled = false;
+                        
+                        updateControlBadge('ar');
+                    })
+                    .catch(err => {
+                        console.warn("Webcam access rejected or failed: ", err);
+                        fallbackToMouseModeOnly();
+                    });
+
+            } catch (e) {
+                console.error("MediaPipe failed initialization: ", e);
+                fallbackToMouseModeOnly();
+            }
+        }
+
+        function fallbackToMouseModeOnly() {
+            detectionReady = false;
+            document.getElementById('camera-loading-status').innerHTML = `
+                <div class="text-amber-400 font-bold mb-1">⚠️ ไม่สามารถเชื่อมต่อระบบ AR ได้</div>
+                <p class="text-xs text-slate-300">ระบบจะปิดการทำงานกล้อง และเปิดโหมดเมาส์ / จอสัมผัสแบบอัติโนมัติเพื่อให้คุณสนุกได้เหมือนเดิม</p>
+            `;
+            const startArBtn = document.getElementById('btn-start-ar');
+            startArBtn.disabled = true;
+            updateControlBadge('mouse');
+        }
+
+        function updateControlBadge(mode) {
+            const badge = document.getElementById('control-badge');
+            if (mode === 'ar') {
+                badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-green-500 text-white flex items-center gap-1 shadow-sm";
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-white animate-ping"></span> โหมดกล้อง AR`;
+            } else {
+                badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white flex items-center gap-1 shadow-sm";
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-yellow-400 animate-pulse"></span> โหมดเมาส์ / จอสัมผัส`;
+            }
+        }
+
+        // Process Hand Tracking Results
+        function onHandResults(results) {
+            // Clear skeleton overlay canvas
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            // Hide hammer cursors initially
+            hammerLeft.style.opacity = '0';
+            hammerRight.style.opacity = '0';
+
+            if (!gameActive || !arMode) return;
+
+            const width = canvasElement.width;
+            const height = canvasElement.height;
+
+            if (results.multiHandLandmarks && results.multiHandedness) {
+                for (let index = 0; index < results.multiHandLandmarks.length; index++) {
+                    const landmarks = results.multiHandLandmarks[index];
+                    const handInfo = results.multiHandedness[index];
+                    const isLeftHand = handInfo.label === 'Left'; // Mirrored designation
+
+                    // Draw hand keypoints for beautiful visual Feedback
+                    drawHandSkeleton(landmarks, isLeftHand ? '#60A5FA' : '#F87171');
+
+                    // Track Index finger tip (Landmark 8)
+                    const tip = landmarks[8];
+                    
+                    // Convert normalized 0-1 coordinates to screen position
+                    // We flip x-coordinate (1 - tip.x) because raw video is mirrored on canvas
+                    const rawX = tip.x;
+                    const rawY = tip.y;
+
+                    // Compute absolute position mapping within the interactive container
+                    const playground = document.getElementById('game-playground');
+                    const playRect = playground.getBoundingClientRect();
+
+                    const posX = (1 - rawX) * playRect.width;
+                    const posY = rawY * playRect.height;
+
+                    // Position the respective hammer
+                    const hammer = isLeftHand ? hammerLeft : hammerRight;
+                    hammer.style.left = `${posX}px`;
+                    hammer.style.top = `${posY}px`;
+                    hammer.style.opacity = '1';
+
+                    // Collision checking for moles
+                    checkHammersCollision(posX, posY, isLeftHand ? 'left' : 'right');
+                }
+            }
+        }
+
+        // Drawing helper for custom AI tracking skeleton
+        function drawHandSkeleton(landmarks, color) {
+            canvasCtx.strokeStyle = color;
+            canvasCtx.lineWidth = 4;
+            canvasCtx.fillStyle = '#FFFFFF';
+
+            // Connect indices to form fingers
+            const connections = [
+                [0, 1], [1, 2], [2, 3], [3, 4], // Thumb
+                [0, 5], [5, 6], [6, 7], [7, 8], // Index
+                [5, 9], [9, 10], [10, 11], [11, 12], // Middle
+                [9, 13], [13, 14], [14, 15], [15, 16], // Ring
+                [13, 17], [17, 18], [18, 19], [19, 20], [0, 17] // Pinky & Palm
+            ];
+
+            connections.forEach(([from, to]) => {
+                const ptFrom = landmarks[from];
+                const ptTo = landmarks[to];
+                canvasCtx.beginPath();
+                canvasCtx.moveTo(ptFrom.x * canvasElement.width, ptFrom.y * canvasElement.height);
+                canvasCtx.lineTo(ptTo.x * canvasElement.width, ptTo.y * canvasElement.height);
+                canvasCtx.stroke();
+            });
+
+            // Draw joints nodes
+            landmarks.forEach(pt => {
+                canvasCtx.beginPath();
+                canvasCtx.arc(pt.x * canvasElement.width, pt.y * canvasElement.height, 5, 0, 2 * Math.PI);
+                canvasCtx.fill();
+            });
+        }
+
+        // Whacking collision mapping utility
+        function checkHammersCollision(px, py, source) {
+            const playground = document.getElementById('game-playground');
+            const playRect = playground.getBoundingClientRect();
+
+            // Loop 9 holes
+            for (let i = 0; i < 9; i++) {
+                const moleEl = document.getElementById(`mole-${i}`);
+                if (!moleEl || !molesState[i].active || molesState[i].hit) continue;
+
+                const moleRect = moleEl.getBoundingClientRect();
+                
+                // Convert coordinates relative to viewport
+                const hammerClientX = playRect.left + px;
+                const hammerClientY = playRect.top + py;
+
+                // Collision box boundaries padding (expanded for children finger target accessibility)
+                const isInside = (
+                    hammerClientX >= moleRect.left - 20 &&
+                    hammerClientX <= moleRect.right + 20 &&
+                    hammerClientY >= moleRect.top - 20 &&
+                    hammerClientY <= moleRect.bottom + 20
+                );
+
+                if (isInside) {
+                    whackMole(i, source);
+                }
+            }
+        }
+
+        // Mouse and Direct Touch Events fallbacks
+        const playgroundEl = document.getElementById('game-playground');
+
+        playgroundEl.addEventListener('mousemove', (e) => {
+            if (arMode || !gameActive) return;
+
+            const rect = playgroundEl.getBoundingClientRect();
+            const posX = e.clientX - rect.left;
+            const posY = e.clientY - rect.top;
+
+            // We use right hammer as the primary cursor
+            hammerRight.style.left = `${posX}px`;
+            hammerRight.style.top = `${posY}px`;
+            hammerRight.style.opacity = '1';
+        });
+
+        playgroundEl.addEventListener('mouseleave', () => {
+            if (arMode) return;
+            hammerRight.style.opacity = '0';
+        });
+
+        // Click to whack in mouse mode
+        playgroundEl.addEventListener('mousedown', (e) => {
+            if (arMode || !gameActive) return;
+
+            const rect = playgroundEl.getBoundingClientRect();
+            const posX = e.clientX - rect.left;
+            const posY = e.clientY - rect.top;
+
+            // Find clicked hole
+            for (let i = 0; i < 9; i++) {
+                const moleEl = document.getElementById(`mole-${i}`);
+                if (!moleEl || !molesState[i].active || molesState[i].hit) continue;
+
+                const moleRect = moleEl.getBoundingClientRect();
+                if (
+                    e.clientX >= moleRect.left &&
+                    e.clientX <= moleRect.right &&
+                    e.clientY >= moleRect.top &&
+                    e.clientY <= moleRect.bottom
+                ) {
+                    whackMole(i, 'right');
+                    return;
+                }
+            }
+        });
+
+        // Direct Touch taps support for Tablets
+        playgroundEl.addEventListener('touchstart', (e) => {
+            if (arMode || !gameActive) return;
+            // Prevent default zooming
+            e.preventDefault();
+
+            const rect = playgroundEl.getBoundingClientRect();
+            const touch = e.touches[0];
+            const posX = touch.clientX - rect.left;
+            const posY = touch.clientY - rect.top;
+
+            hammerRight.style.left = `${posX}px`;
+            hammerRight.style.top = `${posY}px`;
+            hammerRight.style.opacity = '1';
+
+            for (let i = 0; i < 9; i++) {
+                const moleEl = document.getElementById(`mole-${i}`);
+                if (!moleEl || !molesState[i].active || molesState[i].hit) continue;
+
+                const moleRect = moleEl.getBoundingClientRect();
+                if (
+                    touch.clientX >= moleRect.left &&
+                    touch.clientX <= moleRect.right &&
+                    touch.clientY >= moleRect.top &&
+                    touch.clientY <= moleRect.bottom
+                ) {
+                    whackMole(i, 'right');
+                    return;
+                }
+            }
+        }, { passive: false });
+
+        // UI Navigation buttons click handlers
+        document.getElementById('btn-start-ar').addEventListener('click', () => {
+            arMode = true;
+            videoElement.classList.remove('hidden');
+            document.getElementById('welcome-screen').classList.add('hidden');
+            updateControlBadge('ar');
+            startGameLoop();
+        });
+
+        document.getElementById('btn-start-mouse').addEventListener('click', () => {
+            arMode = false;
+            videoElement.classList.add('hidden');
+            document.getElementById('welcome-screen').classList.add('hidden');
+            updateControlBadge('mouse');
+            startGameLoop();
+        });
+
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            document.getElementById('results-screen').classList.add('hidden');
+            startGameLoop();
+        });
+
+        // Setup Responsive Canvas Resolution
+        function resizeCanvas() {
+            canvasElement.width = playgroundEl.clientWidth;
+            canvasElement.height = playgroundEl.clientHeight;
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // System Boot
+        window.onload = () => {
+            resizeCanvas();
+            // Load graphics placeholders initially
+            molesState.forEach((_, i) => updateMoleVisual(i));
+            // Run MediaPipe Vision Engine
+            initializeMediaPipe();
+        };
+    </script>
+</body>
+</html>
